@@ -44,6 +44,7 @@ from nvidia_rag.utils.configuration import (
     VectorStoreConfig,
     VLMConfig,
 )
+import nvidia_rag.utils.configuration as configuration_module
 
 
 class TestVectorStoreConfig:
@@ -118,6 +119,7 @@ class TestVectorStoreConfig:
 class TestLLMConfig:
     """Test cases for LLMConfig."""
 
+    @patch.dict(os.environ, {}, clear=True)
     def test_default_values(self):
         """Test default configuration values."""
         config = LLMConfig()
@@ -168,6 +170,7 @@ class TestLLMConfig:
 class TestQueryRewriterConfig:
     """Test cases for QueryRewriterConfig."""
 
+    @patch.dict(os.environ, {}, clear=True)
     def test_default_values(self):
         """Test default configuration values."""
         config = QueryRewriterConfig()
@@ -931,6 +934,44 @@ class TestNvidiaRAGConfigFileLoading:
             NvidiaRAGConfig(default_confidence_threshold=-0.1)
 
         assert "confidence_threshold must be between 0.0 and 1.0" in str(exc_info.value)
+
+
+class TestDotenvAutoload:
+    """Test cases for local .env autoloading."""
+
+    @patch.dict(os.environ, {}, clear=True)
+    def test_autoload_local_env_file(self):
+        """Test that .env values are loaded into os.environ."""
+        original_cwd = os.getcwd()
+        with tempfile.TemporaryDirectory() as temp_dir:
+            try:
+                os.chdir(temp_dir)
+                with open(".env", "w", encoding="utf-8") as env_file:
+                    env_file.write("APP_LLM_MODELNAME=gpt-4o-mini\n")
+                    env_file.write("APP_LLM_APIKEY=test-key\n")
+
+                configuration_module._autoload_local_env()
+
+                assert os.environ["APP_LLM_MODELNAME"] == "gpt-4o-mini"
+                assert os.environ["APP_LLM_APIKEY"] == "test-key"
+            finally:
+                os.chdir(original_cwd)
+
+    @patch.dict(os.environ, {"APP_LLM_MODELNAME": "exported-model"}, clear=True)
+    def test_autoload_does_not_override_existing_env(self):
+        """Test that exported env vars take precedence over .env values."""
+        original_cwd = os.getcwd()
+        with tempfile.TemporaryDirectory() as temp_dir:
+            try:
+                os.chdir(temp_dir)
+                with open(".env", "w", encoding="utf-8") as env_file:
+                    env_file.write("APP_LLM_MODELNAME=gpt-4o-mini\n")
+
+                configuration_module._autoload_local_env()
+
+                assert os.environ["APP_LLM_MODELNAME"] == "exported-model"
+            finally:
+                os.chdir(original_cwd)
 
 
 class TestTextSplitterConfigValidation:

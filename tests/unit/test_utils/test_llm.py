@@ -34,6 +34,9 @@ from nvidia_rag.utils.llm import (
     streaming_filter_think,
 )
 
+RUN_OPENAI_LIVE_TESTS = os.getenv("RUN_OPENAI_LIVE_TESTS", "").lower() == "true"
+OPENAI_LIVE_API_KEY = os.getenv("APP_LLM_APIKEY") or os.getenv("OPENAI_API_KEY")
+
 
 class TestGetPrompts:
     """Test cases for get_prompts function."""
@@ -423,6 +426,43 @@ class TestGetLLM:
                     default_headers={"source": "rag-blueprint"},
                     model_kwargs={"ignore_eos": False},
                 )
+
+    @patch("nvidia_rag.utils.llm.sanitize_nim_url")
+    @patch("nvidia_rag.utils.llm.ChatOpenAI")
+    @patch.dict(os.environ, {}, clear=True)
+    def test_get_llm_openai_engine(self, mock_chatopenai, mock_sanitize):
+        """Test getting LLM with the explicit OpenAI engine."""
+        mock_sanitize.return_value = "https://api.openai.com/v1"
+
+        with patch("nvidia_rag.utils.llm.NvidiaRAGConfig") as mock_config_class:
+            mock_config = Mock()
+            mock_config.llm.model_engine = "openai"
+            mock_config.llm.get_api_key.return_value = "test-openai-key"
+            mock_config.enable_guardrails = False
+            mock_config_class.return_value = mock_config
+
+            kwargs = {
+                "model": "gpt-4o-mini",
+                "llm_endpoint": "https://api.openai.com/v1",
+                "temperature": 0.4,
+                "top_p": 0.8,
+                "max_tokens": 512,
+                "stop": ["DONE"],
+                "min_tokens": 99,
+                "ignore_eos": True,
+            }
+
+            get_llm(**kwargs)
+
+            mock_chatopenai.assert_called_once_with(
+                model="gpt-4o-mini",
+                base_url="https://api.openai.com/v1",
+                api_key="test-openai-key",
+                temperature=0.4,
+                top_p=0.8,
+                max_tokens=512,
+                stop=["DONE"],
+            )
 
 
 class TestStreamingFilterThink:
@@ -910,3 +950,41 @@ class TestThinkingBudgetNemotronNano9B:
 
         mock_llm.bind.assert_not_called()
         assert bound_llm is mock_llm
+
+
+@pytest.mark.skipif(
+    not RUN_OPENAI_LIVE_TESTS,
+    reason="Set RUN_OPENAI_LIVE_TESTS=true to enable live OpenAI connectivity tests.",
+)
+@pytest.mark.skipif(
+    not OPENAI_LIVE_API_KEY,
+    reason="Set APP_LLM_APIKEY or OPENAI_API_KEY to run live OpenAI connectivity tests.",
+)
+class TestOpenAILiveConnectivity:
+    """Opt-in live tests for OpenAI connectivity using the configured API key."""
+
+    def test_openai_live_call_returns_content(self):
+        """Verify a real OpenAI call succeeds and returns non-empty content."""
+        with patch.dict(
+            os.environ,
+            {
+                "APP_LLM_MODELENGINE": "openai",
+                "APP_LLM_MODELNAME": os.getenv("APP_LLM_MODELNAME", "gpt-4o-mini"),
+                "APP_LLM_SERVERURL": os.getenv(
+                    "APP_LLM_SERVERURL", "https://api.openai.com/v1"
+                ),
+                "APP_LLM_APIKEY": OPENAI_LIVE_API_KEY,
+            },
+        ):
+            llm = get_llm(
+                model=os.environ["APP_LLM_MODELNAME"],
+                llm_endpoint=os.environ["APP_LLM_SERVERURL"],
+                api_key=os.environ["APP_LLM_APIKEY"],
+                temperature=0,
+                max_tokens=32,
+            )
+
+            response = llm.invoke("Reply with exactly: OK")
+            assert hasattr(response, "content")
+            assert isinstance(response.content, str)
+            assert response.content.strip() != ""

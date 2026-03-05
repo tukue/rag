@@ -2,6 +2,11 @@ repos:
   # Frontend hooks with fallback for environments without pnpm
   - repo: local
     hooks:
+      - id: openai-key-check
+        name: Block OpenAI API Keys
+        entry: python scripts/precommit_check_openai_keys.py
+        language: python
+        pass_filenames: true
       - id: frontend-lint
         name: Frontend ESLint
         entry: bash -c 'export PATH="$HOME/.nvm/versions/node/v22.16.0/bin:$PATH" && if command -v pnpm >/dev/null 2>&1; then cd frontend && pnpm run lint; else echo "Skipping lint - pnpm not available"; fi'

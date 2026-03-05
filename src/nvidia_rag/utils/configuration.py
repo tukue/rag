@@ -26,6 +26,69 @@ from pydantic import Field as PydanticField
 from pydantic.fields import FieldInfo
 
 
+def _iter_env_file_candidates() -> list[Path]:
+    """Return candidate .env files in precedence order."""
+    candidates: list[Path] = []
+    cwd_env = Path.cwd() / ".env"
+    candidates.append(cwd_env)
+
+    repo_root_env = Path(__file__).resolve().parents[3] / ".env"
+    if repo_root_env not in candidates:
+        candidates.append(repo_root_env)
+
+    return candidates
+
+
+def _parse_env_line(line: str) -> tuple[str, str] | None:
+    """Parse a single .env line into a key/value pair."""
+    stripped = line.strip()
+    if not stripped or stripped.startswith("#"):
+        return None
+
+    if stripped.startswith("export "):
+        stripped = stripped[7:].strip()
+
+    if "=" not in stripped:
+        return None
+
+    key, value = stripped.split("=", 1)
+    key = key.strip()
+    value = value.strip()
+    if not key:
+        return None
+
+    if len(value) >= 2 and (
+        (value.startswith('"') and value.endswith('"'))
+        or (value.startswith("'") and value.endswith("'"))
+    ):
+        value = value[1:-1]
+
+    return key, value
+
+
+def _autoload_local_env() -> None:
+    """
+    Load variables from a local .env file into os.environ without overriding
+    values that are already exported in the process environment.
+    """
+    for env_path in _iter_env_file_candidates():
+        if not env_path.is_file():
+            continue
+
+        for line in env_path.read_text(encoding="utf-8").splitlines():
+            parsed = _parse_env_line(line)
+            if not parsed:
+                continue
+
+            key, value = parsed
+            os.environ.setdefault(key, value)
+        return
+
+
+if os.getenv("APP_AUTOLOAD_DOTENV", "true").lower() == "true":
+    _autoload_local_env()
+
+
 def Field(default=None, *, env: str = None, description: str = None, **kwargs):
     """Pydantic Field with optional environment variable support.
 
@@ -62,7 +125,7 @@ class _ConfigBase(BaseModel):
     def __init__(self, **data):
         # Load values from environment variables
         env_values = {}
-        for field_name, field_info in self.model_fields.items():
+        for field_name, field_info in type(self).model_fields.items():
             # Check if Field has 'env' in json_schema_extra
             if isinstance(field_info, FieldInfo) and field_info.json_schema_extra:
                 env_var_name = field_info.json_schema_extra.get("env")

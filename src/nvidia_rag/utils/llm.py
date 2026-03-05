@@ -50,7 +50,7 @@ try:
     from langchain_openai import ChatOpenAI
 except ImportError:
     logger.info("Langchain OpenAI is not installed.")
-    pass
+    ChatOpenAI = None
 
 
 def get_prompts(source: str | dict | None = None) -> dict:
@@ -265,6 +265,26 @@ def get_llm(config: NvidiaRAGConfig | None = None, **kwargs) -> LLM | SimpleChat
         config.llm.model_engine,
         kwargs.get("model"),
     )
+    if config.llm.model_engine == "openai":
+        if ChatOpenAI is None:
+            raise RuntimeError(
+                "langchain-openai is required when APP_LLM_MODELENGINE is set to 'openai'."
+            )
+
+        api_key = kwargs.get("api_key") or config.llm.get_api_key()
+        openai_kwargs = {
+            "model": kwargs.get("model"),
+            "api_key": api_key,
+            "temperature": kwargs.get("temperature", None),
+            "top_p": kwargs.get("top_p", None),
+            "max_tokens": kwargs.get("max_tokens", None),
+            "stop": kwargs.get("stop", []),
+        }
+        if url:
+            openai_kwargs["base_url"] = url
+
+        return ChatOpenAI(**openai_kwargs)
+
     if config.llm.model_engine == "nvidia-ai-endpoints":
         # Use ChatOpenAI with guardrails if enabled
         # TODO Add the ChatNVIDIA implementation when available
@@ -383,7 +403,8 @@ def get_llm(config: NvidiaRAGConfig | None = None, **kwargs) -> LLM | SimpleChat
         return llm
 
     raise RuntimeError(
-        "Unable to find any supported Large Language Model server. Supported engine name is nvidia-ai-endpoints."
+        "Unable to find any supported Large Language Model server. "
+        "Supported engine names are nvidia-ai-endpoints and openai."
     )
 
 

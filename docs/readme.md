@@ -25,6 +25,7 @@ For hardware requirements and other information, refer to the [Support Matrix](s
 ## Get Started With RAG Blueprint
 
 - Use the procedures in [Get Started](deploy-docker-self-hosted.md) to get started quickly with the NVIDIA RAG Blueprint.
+- [Run RAG Backend on localhost](run-rag-backend-localhost.md) for local API development.
 - Experiment and test in the [Web User Interface](user-interface.md).
 - [Use the Python Package](python-client.md) to interact with the RAG.
 - Explore the notebooks that demonstrate how to use the APIs. For details refer to [Notebooks](notebooks.md).
@@ -70,6 +71,7 @@ After you deploy the RAG blueprint, you can customize it for your use cases.
 - Common configurations
 
     - [Best Practices for Common Settings](accuracy_perf.md)
+    - [Learning Path for LLM Integration](learning-llm-integration.md)
     - [Change the LLM or Embedding Model](change-model.md)
     - [Customize LLM Parameters at Runtime](llm-params.md)
     - [Customize Prompts](prompt-customization.md)
